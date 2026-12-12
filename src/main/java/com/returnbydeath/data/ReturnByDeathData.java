@@ -9,18 +9,20 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.saveddata.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public final class ReturnByDeathData extends SavedData {
     private static final String DATA_NAME = "returnbydeath_player_data";
     private final Map<UUID, Checkpoint> checkpoints = new HashMap<>();
-    private final Map<UUID, Boolean> pendingReturns = new HashMap<>();
+    private final Set<UUID> pendingReturns = new HashSet<>();
 
     public record Checkpoint(ResourceKey<Level> dimension, double x, double y, double z, float yaw, float pitch) {}
 
@@ -48,10 +50,21 @@ public final class ReturnByDeathData extends SavedData {
                 // Skip malformed entries without preventing world loading.
             }
         }
+
+        ListTag pending = tag.getList("PendingReturns", Tag.TAG_COMPOUND);
+        for (int i = 0; i < pending.size(); i++) {
+            try {
+                data.pendingReturns.add(pending.getCompound(i).getUUID("Player"));
+            } catch (RuntimeException ignored) {
+                // Skip malformed pending entries.
+            }
+        }
         return data;
     }
 
-    public boolean hasCheckpoint(UUID playerId) { return checkpoints.containsKey(playerId); }
+    public boolean hasCheckpoint(UUID playerId) {
+        return checkpoints.containsKey(playerId);
+    }
 
     public void setCheckpoint(ServerPlayer player) {
         checkpoints.put(player.getUUID(), new Checkpoint(
@@ -61,15 +74,17 @@ public final class ReturnByDeathData extends SavedData {
         setDirty();
     }
 
-    public Checkpoint getCheckpoint(UUID playerId) { return checkpoints.get(playerId); }
+    public Checkpoint getCheckpoint(UUID playerId) {
+        return checkpoints.get(playerId);
+    }
 
     public void markReturnPending(UUID playerId) {
-        pendingReturns.put(playerId, true);
+        pendingReturns.add(playerId);
         setDirty();
     }
 
     public boolean consumePendingReturn(UUID playerId) {
-        boolean pending = pendingReturns.remove(playerId) != null;
+        boolean pending = pendingReturns.remove(playerId);
         if (pending) setDirty();
         return pending;
     }
@@ -89,6 +104,14 @@ public final class ReturnByDeathData extends SavedData {
             entries.add(entry);
         });
         tag.put("Checkpoints", entries);
+
+        ListTag pending = new ListTag();
+        for (UUID playerId : pendingReturns) {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("Player", playerId);
+            pending.add(entry);
+        }
+        tag.put("PendingReturns", pending);
         return tag;
     }
 }
