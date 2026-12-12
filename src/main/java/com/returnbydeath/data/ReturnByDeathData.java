@@ -47,7 +47,6 @@ public final class ReturnByDeathData extends SavedData {
                     entry.getFloat("Yaw"), entry.getFloat("Pitch")
                 ));
             } catch (RuntimeException ignored) {
-                // Skip malformed entries without preventing world loading.
             }
         }
 
@@ -56,7 +55,6 @@ public final class ReturnByDeathData extends SavedData {
             try {
                 data.pendingReturns.add(pending.getCompound(i).getUUID("Player"));
             } catch (RuntimeException ignored) {
-                // Skip malformed pending entries.
             }
         }
         return data;
