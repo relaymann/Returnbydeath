@@ -18,7 +18,10 @@ public final class ReturnByDeathEvents {
 
     public static void onLivingDeath(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        ReturnByDeathData.get(player.getServer()).markReturnPending(player.getUUID());
+        ReturnByDeathData.get(player.getServer()).recordDeath(
+            player.getUUID(),
+            event.getSource().getMsgId()
+        );
     }
 
     public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
