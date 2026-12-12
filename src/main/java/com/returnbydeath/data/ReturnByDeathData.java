@@ -13,8 +13,10 @@ import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +25,8 @@ public final class ReturnByDeathData extends SavedData {
     private static final String DATA_NAME = "returnbydeath_player_data";
     private final Map<UUID, Checkpoint> checkpoints = new HashMap<>();
     private final Set<UUID> pendingReturns = new HashSet<>();
+    private final Map<UUID, Integer> deathCounts = new HashMap<>();
+    private final Map<UUID, List<String>> rememberedDeaths = new HashMap<>();
 
     public record Checkpoint(ResourceKey<Level> dimension, double x, double y, double z, float yaw, float pitch) {}
 
@@ -57,6 +61,22 @@ public final class ReturnByDeathData extends SavedData {
             } catch (RuntimeException ignored) {
             }
         }
+
+        ListTag timelines = tag.getList("Timelines", Tag.TAG_COMPOUND);
+        for (int i = 0; i < timelines.size(); i++) {
+            CompoundTag entry = timelines.getCompound(i);
+            try {
+                UUID playerId = entry.getUUID("Player");
+                data.deathCounts.put(playerId, entry.getInt("Deaths"));
+                ListTag memories = entry.getList("Memories", Tag.TAG_STRING);
+                List<String> records = new ArrayList<>();
+                for (int j = 0; j < memories.size(); j++) {
+                    records.add(memories.getString(j));
+                }
+                data.rememberedDeaths.put(playerId, records);
+            } catch (RuntimeException ignored) {
+            }
+        }
         return data;
     }
 
@@ -76,9 +96,19 @@ public final class ReturnByDeathData extends SavedData {
         return checkpoints.get(playerId);
     }
 
-    public void markReturnPending(UUID playerId) {
+    public void recordDeath(UUID playerId, String cause) {
+        deathCounts.merge(playerId, 1, Integer::sum);
+        rememberedDeaths.computeIfAbsent(playerId, ignored -> new ArrayList<>()).add(cause);
         pendingReturns.add(playerId);
         setDirty();
+    }
+
+    public int getDeathCount(UUID playerId) {
+        return deathCounts.getOrDefault(playerId, 0);
+    }
+
+    public List<String> getRememberedDeaths(UUID playerId) {
+        return List.copyOf(rememberedDeaths.getOrDefault(playerId, List.of()));
     }
 
     public boolean consumePendingReturn(UUID playerId) {
@@ -110,6 +140,20 @@ public final class ReturnByDeathData extends SavedData {
             pending.add(entry);
         }
         tag.put("PendingReturns", pending);
+
+        ListTag timelines = new ListTag();
+        deathCounts.forEach((playerId, count) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("Player", playerId);
+            entry.putInt("Deaths", count);
+            ListTag memories = new ListTag();
+            for (String memory : rememberedDeaths.getOrDefault(playerId, List.of())) {
+                memories.add(net.minecraft.nbt.StringTag.valueOf(memory));
+            }
+            entry.put("Memories", memories);
+            timelines.add(entry);
+        });
+        tag.put("Timelines", timelines);
         return tag;
     }
 }
